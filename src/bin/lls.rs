@@ -95,34 +95,31 @@ fn display_name(entry: &ListingEntry, color: bool) -> String {
 }
 
 fn collect_entries(args: &Args) -> io::Result<Vec<ListingEntry>> {
-    fs::read_dir(&args.path)?
-        .map(|result| {
-            let entry = result?;
-            let name = entry.file_name();
-            if !args.all && name.to_string_lossy().starts_with('.') {
-                return Ok(None);
-            }
+    let mut entries = Vec::new();
 
-            let file_type = entry.file_type()?;
-            // Follow valid symlinks for sorting and directory grouping. Fall back
-            // to symlink metadata so broken links can still be listed.
-            let metadata = entry
-                .metadata()
-                .or_else(|_| fs::symlink_metadata(entry.path()))?;
+    for result in fs::read_dir(&args.path)? {
+        let entry = result?;
+        let name = entry.file_name();
+        if !args.all && name.to_string_lossy().starts_with('.') {
+            continue;
+        }
 
-            Ok(Some(ListingEntry {
-                entry,
-                is_dir: metadata.is_dir(),
-                is_symlink: file_type.is_symlink(),
-                metadata,
-            }))
-        })
-        .filter_map(|result| match result {
-            Ok(Some(entry)) => Some(Ok(entry)),
-            Ok(None) => None,
-            Err(error) => Some(Err(error)),
-        })
-        .collect()
+        let file_type = entry.file_type()?;
+        // Follow valid symlinks for sorting and directory grouping. Fall back
+        // to symlink metadata so broken links can still be listed.
+        let metadata = entry
+            .metadata()
+            .or_else(|_| fs::symlink_metadata(entry.path()))?;
+
+        entries.push(ListingEntry {
+            entry,
+            is_dir: metadata.is_dir(),
+            is_symlink: file_type.is_symlink(),
+            metadata,
+        });
+    }
+
+    Ok(entries)
 }
 
 fn run(args: Args) -> io::Result<()> {
@@ -178,7 +175,13 @@ fn run(args: Args) -> io::Result<()> {
                 for bit in [
                     0o400, 0o200, 0o100, 0o040, 0o020, 0o010, 0o004, 0o002, 0o001,
                 ] {
-                    let mask = if bit & 0o444 != 0 { 'r' } else if bit & 0o222 != 0 { 'w' } else { 'x' };
+                    let mask = if bit & 0o444 != 0 {
+                        'r'
+                    } else if bit & 0o222 != 0 {
+                        'w'
+                    } else {
+                        'x'
+                    };
                     text.push(if mode & bit != 0 { mask } else { '-' });
                 }
                 text
