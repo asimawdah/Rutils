@@ -67,7 +67,16 @@ fn ttree_level_zero_prints_only_the_root() {
     fs::create_dir(dir.path().join("child")).unwrap();
     fs::write(dir.path().join("file.txt"), "data").unwrap();
 
-    let output = run("ttree", &["--no-color", "--level", "0", "--no-summary", dir.path().to_str().unwrap()]);
+    let output = run(
+        "ttree",
+        &[
+            "--no-color",
+            "--level",
+            "0",
+            "--no-summary",
+            dir.path().to_str().unwrap(),
+        ],
+    );
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout).unwrap();
     assert!(stdout.contains(dir.path().to_str().unwrap()));
@@ -81,7 +90,10 @@ fn ttree_directories_only_excludes_files() {
     fs::create_dir(dir.path().join("folder")).unwrap();
     fs::write(dir.path().join("file.txt"), "data").unwrap();
 
-    let output = run("ttree", &["--no-color", "--dirs-only", dir.path().to_str().unwrap()]);
+    let output = run(
+        "ttree",
+        &["--no-color", "--dirs-only", dir.path().to_str().unwrap()],
+    );
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout).unwrap();
     assert!(stdout.contains("folder/"));
@@ -106,6 +118,7 @@ fn ccat_numbered_output_preserves_non_utf8_bytes() {
     expected.push(0xfe);
     assert_eq!(output.stdout, expected);
 }
+
 #[cfg(unix)]
 #[test]
 fn ttree_follow_links_does_not_recurse_into_symlink_cycles() {
