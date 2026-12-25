@@ -33,7 +33,7 @@ struct Args {
     #[arg(long)]
     no_color: bool,
     /// Write input bytes unchanged (cat-compatible output)
-    #[arg(long, conflicts_with_all = ["line_numbers", "show_filename"])]
+    #[arg(long, conflicts_with_all = ["line_numbers", "show_filename", "language"])]
     raw: bool,
 }
 
