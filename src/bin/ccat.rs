@@ -102,15 +102,18 @@ fn main() -> ExitCode {
             if index > 0 { println!(); }
             println!("{}", paint(format!("── {name} ──"), "2", colors_enabled(args.no_color)));
         }
-        match read_bytes(name).and_then(|bytes| {
-            render(name, &bytes, &args, &syntaxes, &themes)
-                .map_err(io::Error::other)
-        }) {
-            Ok(()) => {}
+
+        let bytes = match read_bytes(name) {
+            Ok(bytes) => bytes,
             Err(error) => {
                 eprintln!("ccat: {name}: {error}");
                 failed = true;
+                continue;
             }
+        };
+        if let Err(error) = render(name, &bytes, &args, &syntaxes, &themes) {
+            eprintln!("ccat: {name}: {error}");
+            failed = true;
         }
     }
 

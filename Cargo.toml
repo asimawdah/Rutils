@@ -2,7 +2,7 @@
 name = "rutils"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.70"
+rust-version = "1.74"
 description = "Modern Unix-style command-line utilities written in Rust"
 license = "MIT"
 repository = "https://github.com/asimawdah/Rutils"
