@@ -75,6 +75,9 @@ mod tests {
     #[test]
     fn plain_console_preserves_markup_like_user_text() {
         let console = new_console(true);
-        assert_eq!(paint("[bold red]file.rs", "36", &console), "[bold red]file.rs");
+        assert_eq!(
+            paint("[bold red]file.rs", "36", &console),
+            "[bold red]file.rs"
+        );
     }
 }
