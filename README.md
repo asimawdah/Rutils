@@ -23,6 +23,8 @@ Install Rust using [rustup](https://rustup.rs/), then run:
 cargo install --git https://github.com/asimawdah/Rutils
 ```
 
+**Access note:** this repository is currently private, so Git access must be configured for your account. The command will be usable by everyone after the repository is made public.
+
 Or build from a local checkout:
 
 ```bash
