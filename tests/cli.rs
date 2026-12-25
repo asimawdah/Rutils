@@ -231,3 +231,42 @@ fn lls_table_mode_renders_rich_columns_and_entries() {
     assert!(stdout.contains("notes.txt"));
     assert!(stdout.contains("File"));
 }
+
+#[test]
+fn ttree_level_one_shows_children_but_not_grandchildren() {
+    let dir = tempdir().unwrap();
+    let nested = dir.path().join("src");
+    fs::create_dir(&nested).unwrap();
+    fs::write(nested.join("main.rs"), "fn main() {}").unwrap();
+
+    let output = run(
+        "ttree",
+        &[
+            "--no-color",
+            "--level",
+            "1",
+            "--no-summary",
+            dir.path().to_str().unwrap(),
+        ],
+    );
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("src/"));
+    assert!(!stdout.contains("main.rs"));
+}
+
+#[test]
+fn ttree_escapes_markup_like_file_names() {
+    let dir = tempdir().unwrap();
+    let name = "[bold red]notes.txt";
+    fs::write(dir.path().join(name), "content").unwrap();
+
+    let output = run(
+        "ttree",
+        &["--no-color", "--no-summary", dir.path().to_str().unwrap()],
+    );
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains(name));
+}
+
