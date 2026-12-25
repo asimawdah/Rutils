@@ -4,9 +4,9 @@
 
 Rutils brings useful terminal replacements together in one installable suite. Each command remains independently executable, while shared code keeps behavior and styling consistent.
 
-> **Status: early development.** The first milestone focuses on three commands: `lls`, `ccat`, and `ttree`. Rutils does not claim full GNU compatibility.
+> **Status: early development.** The first milestone focuses on `lls`, `ccat`, and `ttree`. GNU compatibility is not claimed.
 
-## Included commands
+## Commands
 
 | Command | Description |
 | --- | --- |
@@ -31,13 +31,13 @@ cd Rutils
 cargo install --path .
 ```
 
-Cargo installs the executables into `~/.cargo/bin`. Make sure this directory is in your `PATH`.
+Cargo installs all four executables into `~/.cargo/bin`. Make sure this directory is in your `PATH`.
 
 ## Quick start
 
 ```bash
 lls
-lls -lah
+lls -la --human-readable
 lls --sort size ~/Downloads
 
 ccat src/bin/lls.rs
@@ -48,7 +48,55 @@ ttree .
 ttree --level 2 --all
 ttree --dirs-only ~/projects
 
-rutils --help
+rutils --list
+```
+
+## Command reference
+
+### lls
+
+```text
+lls [OPTIONS] [PATH]
+
+-a, --all              Include hidden entries
+-l, --long             Show permissions and file sizes
+    --human-readable   Format sizes using binary units
+    --sort <MODE>      Sort by name, size, time, or extension
+    --no-color         Disable ANSI colors
+-h, --help             Print help
+-V, --version          Print version
+```
+
+Directories are grouped before files. Colors are enabled only for interactive terminals and are disabled when `NO_COLOR` is set.
+
+### ccat
+
+```text
+ccat [OPTIONS] [FILES]...
+
+-n, --line-numbers     Show line numbers
+    --theme <THEME>    Select a bundled Syntect theme
+    --language <NAME>  Force a syntax by name or extension
+    --no-color         Disable ANSI colors
+    --raw              Write input bytes unchanged
+-h, --help             Print help
+-V, --version          Print version
+```
+
+With no file arguments, `ccat` reads standard input. Use `-` to read stdin among multiple files. Syntax highlighting is provided by Syntect.
+
+### ttree
+
+```text
+ttree [OPTIONS] [PATH]
+
+-L, --level <N>       Maximum depth below the root (0 shows only root)
+-a, --all             Include hidden entries
+-d, --dirs-only       Show directories only
+-f, --follow-links    Follow directory symlinks (cycle-safe)
+    --no-color        Disable ANSI colors
+-h, --help            Print help
+-V, --version         Print version
 ```
 
 ## Design principles

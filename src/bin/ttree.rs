@@ -102,7 +102,7 @@ fn walk(
         }
         println!("{prefix}{branch}{label}");
 
-        if is_directory && args.follow_links || (is_directory && !is_symlink) {
+        if is_directory && (!is_symlink || args.follow_links) {
             let canonical = fs::canonicalize(entry.path()).unwrap_or_else(|_| entry.path());
             if visited.insert(canonical) {
                 let next_prefix = if is_last { format!("{prefix}    ") } else { format!("{prefix}│   ") };

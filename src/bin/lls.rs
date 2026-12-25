@@ -71,8 +71,8 @@ fn run(args: Args) -> io::Result<()> {
     entries.sort_by(|left, right| {
         let left_meta = left.metadata().ok();
         let right_meta = right.metadata().ok();
-        let left_dir = left_meta.as_ref().is_some_and(fs::Metadata::is_dir);
-        let right_dir = right_meta.as_ref().is_some_and(fs::Metadata::is_dir);
+        let left_dir = left_meta.as_ref().is_some_and(|meta| meta.is_dir());
+        let right_dir = right_meta.as_ref().is_some_and(|meta| meta.is_dir());
 
         // Directories are consistently grouped before files.
         if left_dir != right_dir {
@@ -82,10 +82,13 @@ fn run(args: Args) -> io::Result<()> {
         match args.sort {
             SortBy::Name => left.file_name().to_string_lossy().to_lowercase()
                 .cmp(&right.file_name().to_string_lossy().to_lowercase()),
-            SortBy::Size => right_meta.map(|m| m.len()).unwrap_or(0)
-                .cmp(&left_meta.map(|m| m.len()).unwrap_or(0)),
-            SortBy::Time => modified(&right_meta.unwrap_or_else(|| left.metadata().unwrap()))
-                .cmp(&modified(&left_meta.unwrap_or_else(|| right.metadata().unwrap()))),
+            SortBy::Size => right_meta.as_ref().map(|meta| meta.len()).unwrap_or(0)
+                .cmp(&left_meta.as_ref().map(|meta| meta.len()).unwrap_or(0)),
+            SortBy::Time => {
+                let left_time = left_meta.as_ref().map(modified).unwrap_or(SystemTime::UNIX_EPOCH);
+                let right_time = right_meta.as_ref().map(modified).unwrap_or(SystemTime::UNIX_EPOCH);
+                right_time.cmp(&left_time)
+            }
             SortBy::Extension => left.path().extension().cmp(&right.path().extension())
                 .then_with(|| left.file_name().cmp(&right.file_name())),
         }
@@ -114,7 +117,7 @@ fn run(args: Args) -> io::Result<()> {
                 for (bit, ch) in [(0o400, 'r'), (0o200, 'w'), (0o100, 'x'),
                                   (0o040, 'r'), (0o020, 'w'), (0o010, 'x'),
                                   (0o004, 'r'), (0o002, 'w'), (0o001, 'x')] {
-                    text.push(if mode & bit != 0 { ch } else if ch == 'x' { '-' } else { '-' });
+                    text.push(if mode & bit != 0 { ch } else { '-' });
                 }
                 text
             };

@@ -47,21 +47,20 @@ fn read_bytes(name: &str) -> io::Result<Vec<u8>> {
 fn render(name: &str, bytes: &[u8], args: &Args, syntaxes: &SyntaxSet, themes: &ThemeSet) -> Result<(), String> {
     let stdout = io::stdout();
     let mut output = stdout.lock();
-    if args.raw {
+    if args.raw || (!colors_enabled(args.no_color) && !args.line_numbers) {
         output.write_all(bytes).map_err(|error| error.to_string())?;
         return Ok(());
     }
 
     let source = String::from_utf8_lossy(bytes);
     if !colors_enabled(args.no_color) {
-        for (index, line) in source.lines().enumerate() {
+        for (index, line) in LinesWithEndings::from(source.as_ref()).enumerate() {
             if args.line_numbers {
-                writeln!(output, "{:>4} | {line}", index + 1).map_err(|error| error.to_string())?;
-            } else {
-                writeln!(output, "{line}").map_err(|error| error.to_string())?;
+                write!(output, "{:>4} | ", index + 1).map_err(|error| error.to_string())?;
             }
+            write!(output, "{line}").map_err(|error| error.to_string())?;
         }
-        return Ok(());
+        return output.flush().map_err(|error| error.to_string());
     }
 
     let syntax = if let Some(language) = &args.language {
@@ -105,7 +104,7 @@ fn main() -> ExitCode {
         }
         match read_bytes(name).and_then(|bytes| {
             render(name, &bytes, &args, &syntaxes, &themes)
-                .map_err(|error| io::Error::other(error))
+                .map_err(io::Error::other)
         }) {
             Ok(()) => {}
             Err(error) => {
