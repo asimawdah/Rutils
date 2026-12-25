@@ -11,7 +11,8 @@ Rutils brings useful terminal replacements together in one installable suite. Ea
 Rutils uses [rs-rich](https://crates.io/crates/rs-rich), a Rust port of Python's
 Rich terminal-rendering library, for shared markup, styling, and table output.
 The existing Syntect integration remains responsible for source-code
-highlighting in `ccat`.
+highlighting in `ccat`. `ttree` uses Rich's native tree renderer for nested
+output and safely escapes markup-like file names.
 
 ## Commands
 
@@ -19,7 +20,7 @@ highlighting in `ccat`.
 | --- | --- |
 | `lls` | Colorized directory listing, sorting, long format, and Rich tables |
 | `ccat` | Syntax-highlighted file output, line numbers, and stdin |
-| `ttree` | Directory tree with depth limits and hidden-file support |
+| `ttree` | Rich-rendered directory tree with depth limits and hidden-file support |
 | `rutils` | Suite information and command discovery |
 
 ## Install all commands
