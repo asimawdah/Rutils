@@ -180,3 +180,22 @@ fn every_binary_exposes_help_and_version() {
         assert!(version.status.success(), "{binary} --version failed");
     }
 }
+
+#[test]
+fn lls_size_sort_keeps_directories_before_files() {
+    let dir = tempdir().unwrap();
+    fs::create_dir(dir.path().join("folder")).unwrap();
+    fs::write(dir.path().join("small.txt"), "x").unwrap();
+    fs::write(dir.path().join("large.txt"), "a much larger file").unwrap();
+
+    let output = run(
+        "lls",
+        &["--no-color", "--size-sort", dir.path().to_str().unwrap()],
+    );
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let names = stdout.lines().collect::<Vec<_>>();
+    assert_eq!(names.first(), Some(&"folder/"));
+    assert_eq!(names.get(1), Some(&"large.txt"));
+    assert_eq!(names.get(2), Some(&"small.txt"));
+}
