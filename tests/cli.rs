@@ -200,7 +200,6 @@ fn lls_size_sort_keeps_directories_before_files() {
     assert_eq!(names.get(2), Some(&"small.txt"));
 }
 
-
 #[test]
 fn rutils_list_renders_all_commands() {
     let output = run("rutils", &["--list"]);
