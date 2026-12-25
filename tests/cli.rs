@@ -58,7 +58,7 @@ fn ccat_raw_multiple_files_has_no_automatic_headers() {
         &["--raw", first.to_str().unwrap(), second.to_str().unwrap()],
     );
     assert!(output.status.success());
-    assert_eq!(output.stdout, b"one\ntwo\n");
+    assert_eq!(output.stdout.as_slice(), b"one\ntwo\n");
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn ccat_numbered_output_preserves_non_utf8_bytes() {
     expected.extend([0xff, 10]);
     expected.extend_from_slice(b"   2 | ");
     expected.push(0xfe);
-    assert_eq!(output.stdout, expected);
+    assert_eq!(output.stdout.as_slice(), expected.as_slice());
 }
 
 #[cfg(unix)]
