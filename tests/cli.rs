@@ -136,3 +136,14 @@ fn ttree_follow_links_does_not_recurse_into_symlink_cycles() {
     assert!(stdout.contains("back-to-root@ ->"));
     assert_eq!(stdout.matches("back-to-root").count(), 1);
 }
+
+#[test]
+fn lls_accepts_a_single_file_path() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("single.txt");
+    fs::write(&file, "content").unwrap();
+
+    let output = run("lls", &["--no-color", file.to_str().unwrap()]);
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "single.txt");
+}
