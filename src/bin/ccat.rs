@@ -1,7 +1,7 @@
 use clap::Parser;
 use rutils::{colors_enabled, paint};
 use std::{
-    fs::{self, File},
+    fs::File,
     io::{self, BufRead, BufReader, Read, Write},
     process::ExitCode,
 };
