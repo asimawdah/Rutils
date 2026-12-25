@@ -1,5 +1,6 @@
 use clap::Parser;
-use rutils::{colors_enabled, paint};
+use rich::Console;
+use rutils::{new_console, paint};
 use std::{
     collections::HashSet,
     fs::{self, DirEntry},
@@ -46,16 +47,16 @@ struct TreeEntry {
     is_symlink: bool,
 }
 
-fn display_name(path: &Path, is_dir: bool, is_symlink: bool, color: bool) -> String {
+fn display_name(path: &Path, is_dir: bool, is_symlink: bool, console: &Console) -> String {
     let name = path
         .file_name()
         .unwrap_or(path.as_os_str())
         .to_string_lossy();
 
     if is_symlink {
-        paint(format!("{name}@"), "36", color)
+        paint(format!("{name}@"), "36", console)
     } else if is_dir {
-        paint(format!("{name}/"), "1;34", color)
+        paint(format!("{name}/"), "1;34", console)
     } else {
         let extension = path
             .extension()
@@ -67,7 +68,7 @@ fn display_name(path: &Path, is_dir: bool, is_symlink: bool, color: bool) -> Str
         ]
         .contains(&extension.as_str())
         {
-            paint(name, "36", color)
+            paint(name, "36", console)
         } else {
             name.into_owned()
         }
@@ -104,7 +105,7 @@ fn walk(
     prefix: &str,
     depth: usize,
     args: &Args,
-    color: bool,
+    console: &Console,
     visited: &mut HashSet<PathBuf>,
     counts: &mut Counts,
 ) -> io::Result<()> {
@@ -127,7 +128,7 @@ fn walk(
         }
 
         let path = item.entry.path();
-        let mut label = display_name(&path, item.is_dir, item.is_symlink, color);
+        let mut label = display_name(&path, item.is_dir, item.is_symlink, console);
         if item.is_symlink {
             let target = fs::read_link(&path)?;
             label.push_str(&format!(" -> {}", target.display()));
@@ -147,7 +148,7 @@ fn walk(
                     &next_prefix,
                     depth + 1,
                     args,
-                    color,
+                    console,
                     visited,
                     counts,
                 )?;
@@ -165,8 +166,8 @@ fn run(args: Args) -> io::Result<Counts> {
         ));
     }
 
-    let color = colors_enabled(args.no_color);
-    println!("{}", paint(args.path.display().to_string(), "1", color));
+    let console = new_console(args.no_color);
+    println!("{}", paint(args.path.display().to_string(), "1", &console));
 
     let mut counts = Counts::default();
     let mut visited = HashSet::new();
@@ -176,7 +177,7 @@ fn run(args: Args) -> io::Result<Counts> {
         "",
         0,
         &args,
-        color,
+        &console,
         &mut visited,
         &mut counts,
     )?;

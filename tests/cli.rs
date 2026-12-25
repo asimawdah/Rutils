@@ -199,3 +199,15 @@ fn lls_size_sort_keeps_directories_before_files() {
     assert_eq!(names.get(1), Some(&"large.txt"));
     assert_eq!(names.get(2), Some(&"small.txt"));
 }
+
+
+#[test]
+fn rutils_list_renders_all_commands() {
+    let output = run("rutils", &["--list"]);
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("lls"));
+    assert!(stdout.contains("ccat"));
+    assert!(stdout.contains("ttree"));
+    assert!(stdout.contains("Colorized directory listing"));
+}
