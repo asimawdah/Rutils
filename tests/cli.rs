@@ -1,6 +1,7 @@
 use std::{
     fs,
-    process::{Command, Output},
+    io::Write,
+    process::{Command, Output, Stdio},
 };
 use tempfile::tempdir;
 
@@ -146,4 +147,24 @@ fn lls_accepts_a_single_file_path() {
     let output = run("lls", &["--no-color", file.to_str().unwrap()]);
     assert!(output.status.success());
     assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "single.txt");
+}
+
+#[test]
+fn ccat_reads_standard_input_when_no_files_are_given() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ccat"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"stdin content")
+        .unwrap();
+
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout.as_slice(), b"stdin content");
 }
