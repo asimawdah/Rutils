@@ -6,13 +6,21 @@ Rutils brings useful terminal replacements together in one installable suite. Ea
 
 > **Status: early development.** The first milestone focuses on `lls`, `ccat`, and `ttree`. GNU compatibility is not claimed.
 
+## Terminal rendering
+
+Rutils uses [rs-rich](https://crates.io/crates/rs-rich), a Rust port of Python's
+Rich terminal-rendering library, for shared markup, styling, and table output.
+The existing Syntect integration remains responsible for source-code
+highlighting in `ccat`. `ttree` uses Rich's native tree renderer for nested
+output and safely escapes markup-like file names.
+
 ## Commands
 
 | Command | Description |
 | --- | --- |
-| `lls` | Colorized directory listing, sorting, and long format |
+| `lls` | Colorized directory listing, sorting, long format, and Rich tables |
 | `ccat` | Syntax-highlighted file output, line numbers, and stdin |
-| `ttree` | Directory tree with depth limits and hidden-file support |
+| `ttree` | Rich-rendered directory tree with depth limits and hidden-file support |
 | `rutils` | Suite information and command discovery |
 
 ## Install all commands
@@ -23,7 +31,7 @@ Install Rust using [rustup](https://rustup.rs/), then run:
 cargo install --git https://github.com/asimawdah/Rutils
 ```
 
-**Access note:** this repository is currently private, so Git access must be configured for your account. The command will be usable by everyone after the repository is made public.
+**Access note:** this repository is public; the command can be installed directly from GitHub.
 
 Or build from a local checkout:
 
@@ -42,6 +50,7 @@ lls
 lls -la --human-readable
 lls -S ~/Downloads
 lls --sort extension ~/projects
+lls --table ~/projects
 
 ccat src/bin/lls.rs
 ccat -n Cargo.toml
@@ -70,12 +79,13 @@ lls [OPTIONS] [PATH]
 -S, --size-sort        Sort by size, largest first
 -t, --time-sort        Sort by modification time, newest first
     --no-dirs-first    Disable directory grouping
+    --table            Render entries as a Rich table
     --no-color         Disable ANSI colors
 -h, --help             Print help
 -V, --version          Print version
 ```
 
-Directories are grouped before files by default. Symbolic links are marked with `@`; valid links are grouped by their target type. Colors are enabled only for interactive terminals and are disabled when `NO_COLOR` is set.
+Directories are grouped before files by default. Symbolic links are marked with `@`; valid links are grouped by their target type. Use `--table` for a Rich-rendered table with entry type and human-readable size. Colors are enabled only for interactive terminals and are disabled when `NO_COLOR` is set.
 
 ### ccat
 
@@ -115,14 +125,14 @@ Symbolic links are shown with `@`. Directory symlinks are traversed only when `-
 
 - One installation for the complete command suite.
 - Independent binaries with predictable Unix-style behavior.
-- Shared terminal/color helpers and consistent conventions.
+- Shared Rich-based terminal rendering, markup, and consistent styling.
 - Respect `NO_COLOR`, pipes, standard input/output, and exit codes.
 - Clear documentation, automated tests, and CI.
 - Linux first; macOS and Windows support where platform APIs allow it.
 
 ## Development
 
-Requirements: Rust 1.74 or newer and Cargo.
+Requirements: Rust 1.90 or newer and Cargo.
 
 ```bash
 cargo fmt --all -- --check

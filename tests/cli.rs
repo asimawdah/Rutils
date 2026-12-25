@@ -199,3 +199,74 @@ fn lls_size_sort_keeps_directories_before_files() {
     assert_eq!(names.get(1), Some(&"large.txt"));
     assert_eq!(names.get(2), Some(&"small.txt"));
 }
+
+#[test]
+fn rutils_list_renders_all_commands() {
+    let output = run("rutils", &["--list"]);
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("lls"));
+    assert!(stdout.contains("ccat"));
+    assert!(stdout.contains("ttree"));
+    assert!(stdout.contains("Colorized directory listing"));
+}
+
+#[test]
+fn lls_table_mode_renders_rich_columns_and_entries() {
+    let dir = tempdir().unwrap();
+    fs::create_dir(dir.path().join("documents")).unwrap();
+    fs::write(dir.path().join("notes.txt"), "hello").unwrap();
+
+    let output = run(
+        "lls",
+        &["--no-color", "--table", dir.path().to_str().unwrap()],
+    );
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("Name"));
+    assert!(stdout.contains("Type"));
+    assert!(stdout.contains("Size"));
+    assert!(stdout.contains("documents"));
+    assert!(stdout.contains("Directory"));
+    assert!(stdout.contains("notes.txt"));
+    assert!(stdout.contains("File"));
+}
+
+#[test]
+fn ttree_level_one_shows_children_but_not_grandchildren() {
+    let dir = tempdir().unwrap();
+    let nested = dir.path().join("src");
+    fs::create_dir(&nested).unwrap();
+    fs::write(nested.join("main.rs"), "fn main() {}").unwrap();
+
+    let output = run(
+        "ttree",
+        &[
+            "--no-color",
+            "--level",
+            "1",
+            "--no-summary",
+            dir.path().to_str().unwrap(),
+        ],
+    );
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("src/"));
+    assert!(!stdout.contains("main.rs"));
+}
+
+#[test]
+fn ttree_escapes_markup_like_file_names() {
+    let dir = tempdir().unwrap();
+    let name = "[bold red]notes.txt";
+    fs::write(dir.path().join(name), "content").unwrap();
+
+    let output = run(
+        "ttree",
+        &["--no-color", "--no-summary", dir.path().to_str().unwrap()],
+    );
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains(name));
+}
+

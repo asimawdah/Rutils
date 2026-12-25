@@ -1,19 +1,43 @@
 //! Shared helpers for the Rutils command suite.
+//!
+//! Terminal styling and renderable output are provided by `rs-rich`, a Rust
+//! port of Python's Rich library.
 
-use std::io::IsTerminal;
+use rich::Console;
 
-/// Whether ANSI color output should be enabled for the current stdout stream.
-pub fn colors_enabled(disabled: bool) -> bool {
-    !disabled && std::env::var_os("NO_COLOR").is_none() && std::io::stdout().is_terminal()
+/// Build a console that respects the CLI flag and the NO_COLOR convention.
+///
+/// Rutils treats even an empty NO_COLOR variable as opting out, preserving the
+/// behavior of earlier releases.
+pub fn new_console(disabled: bool) -> Console {
+    let disable_color = disabled || std::env::var_os("NO_COLOR").is_some();
+    Console::builder().no_color(disable_color).build()
 }
 
-/// Wrap text in an ANSI color/style sequence when color output is enabled.
-pub fn paint(value: impl AsRef<str>, code: &str, enabled: bool) -> String {
-    if enabled {
-        format!("\x1b[{code}m{}\x1b[0m", value.as_ref())
-    } else {
-        value.as_ref().to_owned()
-    }
+/// Whether this console can emit ANSI colors to its output stream.
+pub fn colors_enabled(console: &Console) -> bool {
+    console.is_terminal() && console.color_system().is_some() && !console.no_color()
+}
+
+/// Render text using one of the suite's semantic styles.
+///
+/// The accepted codes keep existing command output stable while mapping them
+/// to Rich markup. Brackets in filenames and other user-controlled text are
+/// escaped so they cannot be interpreted as markup.
+pub fn paint(value: impl AsRef<str>, code: &str, console: &Console) -> String {
+    let style = match code {
+        "36" => "cyan",
+        "1;34" => "bold blue",
+        "1;32" => "bold green",
+        "31" => "red",
+        "35" => "magenta",
+        "2" => "dim",
+        "1" => "bold",
+        _ => return value.as_ref().to_owned(),
+    };
+
+    let escaped = value.as_ref().replace('[', "[[");
+    console.render_str_to_string(&format!("[{style}]{escaped}[/]"))
 }
 
 /// Format a byte count using binary units.
@@ -34,7 +58,7 @@ pub fn human_size(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::human_size;
+    use super::{human_size, new_console, paint};
 
     #[test]
     fn formats_bytes_without_rounding() {
@@ -46,5 +70,14 @@ mod tests {
     fn formats_binary_units() {
         assert_eq!(human_size(1024), "1.0 KiB");
         assert_eq!(human_size(1024 * 1024), "1.0 MiB");
+    }
+
+    #[test]
+    fn plain_console_preserves_markup_like_user_text() {
+        let console = new_console(true);
+        assert_eq!(
+            paint("[bold red]file.rs", "36", &console),
+            "[bold red]file.rs"
+        );
     }
 }

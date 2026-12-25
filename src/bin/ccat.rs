@@ -1,5 +1,6 @@
 use clap::Parser;
-use rutils::{colors_enabled, paint};
+use rich::Console;
+use rutils::{colors_enabled, new_console, paint};
 use std::{
     fs::File,
     io::{self, BufRead, BufReader, Read, Write},
@@ -77,6 +78,7 @@ fn render_colored(
     args: &Args,
     syntaxes: &SyntaxSet,
     themes: &ThemeSet,
+    console: &Console,
 ) -> Result<(), String> {
     let stdout = io::stdout();
     let mut output = stdout.lock();
@@ -120,7 +122,7 @@ fn render_colored(
             write!(
                 output,
                 "{} ",
-                paint(format!("{:>4} │", index + 1), "2", true)
+                paint(format!("{:>4} │", index + 1), "2", console)
             )
             .map_err(|error| error.to_string())?;
         }
@@ -135,6 +137,7 @@ fn process_file(
     color: bool,
     syntaxes: &SyntaxSet,
     themes: &ThemeSet,
+    console: &Console,
 ) -> io::Result<()> {
     let mut input = open_input(name)?;
 
@@ -148,7 +151,7 @@ fn process_file(
 
     let mut bytes = Vec::new();
     input.read_to_end(&mut bytes)?;
-    render_colored(name, &bytes, args, syntaxes, themes).map_err(io::Error::other)
+    render_colored(name, &bytes, args, syntaxes, themes, console).map_err(io::Error::other)
 }
 
 fn main() -> ExitCode {
@@ -158,17 +161,18 @@ fn main() -> ExitCode {
     } else {
         args.files.clone()
     };
-    let color = colors_enabled(args.no_color);
+    let console = new_console(args.no_color);
+    let color = colors_enabled(&console);
     let syntaxes = SyntaxSet::load_defaults_newlines();
     let themes = ThemeSet::load_defaults();
     let mut failed = false;
 
     for name in &files {
         if args.show_filename {
-            println!("{}", paint(format!("── {name} ──"), "2", color));
+            println!("{}", paint(format!("── {name} ──"), "2", &console));
         }
 
-        if let Err(error) = process_file(name, &args, color, &syntaxes, &themes) {
+        if let Err(error) = process_file(name, &args, color, &syntaxes, &themes, &console) {
             eprintln!("ccat: {name}: {error}");
             failed = true;
         }

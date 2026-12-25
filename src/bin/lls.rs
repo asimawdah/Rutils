@@ -1,5 +1,6 @@
 use clap::{Parser, ValueEnum};
-use rutils::{colors_enabled, human_size, paint};
+use rich::{Console, Table};
+use rutils::{human_size, new_console, paint};
 use std::{
     ffi::OsString,
     fs,
@@ -41,6 +42,9 @@ struct Args {
     /// Disable grouping directories before files
     #[arg(long = "no-dirs-first", action = clap::ArgAction::SetFalse, default_value_t = true)]
     dirs_first: bool,
+    /// Render entries as a Rich table
+    #[arg(long, conflicts_with = "long")]
+    table: bool,
     /// Disable ANSI colors
     #[arg(long)]
     no_color: bool,
@@ -61,12 +65,12 @@ fn modified(metadata: &fs::Metadata) -> SystemTime {
     metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH)
 }
 
-fn display_name(entry: &ListingEntry, color: bool) -> String {
+fn display_name(entry: &ListingEntry, console: &Console) -> String {
     let name = entry.name.to_string_lossy().into_owned();
     if entry.is_symlink {
-        paint(format!("{name}@"), "36", color)
+        paint(format!("{name}@"), "36", console)
     } else if entry.is_dir {
-        paint(format!("{name}/"), "1;34", color)
+        paint(format!("{name}/"), "1;34", console)
     } else {
         #[cfg(unix)]
         let executable = {
@@ -77,7 +81,7 @@ fn display_name(entry: &ListingEntry, color: bool) -> String {
         let executable = false;
 
         if executable {
-            return paint(name, "1;32", color);
+            return paint(name, "1;32", console);
         }
 
         let extension = entry
@@ -88,9 +92,9 @@ fn display_name(entry: &ListingEntry, color: bool) -> String {
             .to_ascii_lowercase();
 
         if ["zip", "gz", "tar", "xz", "7z", "bz2"].contains(&extension.as_str()) {
-            paint(name, "31", color)
+            paint(name, "31", console)
         } else if ["png", "jpg", "jpeg", "gif", "svg", "webp"].contains(&extension.as_str()) {
-            paint(name, "35", color)
+            paint(name, "35", console)
         } else {
             name
         }
@@ -142,7 +146,7 @@ fn collect_entries(args: &Args) -> io::Result<Vec<ListingEntry>> {
 }
 
 fn run(args: Args) -> io::Result<()> {
-    let color = colors_enabled(args.no_color);
+    let console = new_console(args.no_color);
     let mut entries = collect_entries(&args)?;
 
     entries.sort_by(|left, right| {
@@ -174,8 +178,31 @@ fn run(args: Args) -> io::Result<()> {
         }
     });
 
+    if args.table {
+        let mut table = Table::new().title("Directory listing");
+        table.add_column("Name");
+        table.add_column("Type");
+        table.add_column("Size");
+
+        for entry in &entries {
+            let name = entry.name.to_string_lossy().into_owned();
+            let kind = if entry.is_symlink {
+                "Symlink"
+            } else if entry.is_dir {
+                "Directory"
+            } else {
+                "File"
+            };
+            let size = human_size(entry.metadata.len());
+            table.add_row(&[&name, kind, &size]);
+        }
+
+        console.print(&table);
+        return Ok(());
+    }
+
     for entry in entries {
-        let name = display_name(&entry, color);
+        let name = display_name(&entry, &console);
         if args.long {
             #[cfg(unix)]
             let permissions = {

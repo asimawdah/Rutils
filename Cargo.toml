@@ -2,7 +2,7 @@
 name = "rutils"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.74"
+rust-version = "1.90"
 description = "Modern Unix-style command-line utilities written in Rust"
 license = "MIT"
 repository = "https://github.com/asimawdah/Rutils"
@@ -10,6 +10,7 @@ readme = "README.md"
 
 [dependencies]
 clap = { version = "4.5", features = ["derive"] }
+rich = { package = "rs-rich", version = "0.1.1", default-features = false }
 syntect = { version = "5.2", default-features = false, features = ["default-fancy"] }
 
 [dev-dependencies]

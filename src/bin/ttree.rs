@@ -1,5 +1,6 @@
 use clap::Parser;
-use rutils::{colors_enabled, paint};
+use rich::{Console, Tree};
+use rutils::new_console;
 use std::{
     collections::HashSet,
     fs::{self, DirEntry},
@@ -46,31 +47,12 @@ struct TreeEntry {
     is_symlink: bool,
 }
 
-fn display_name(path: &Path, is_dir: bool, is_symlink: bool, color: bool) -> String {
-    let name = path
-        .file_name()
-        .unwrap_or(path.as_os_str())
-        .to_string_lossy();
-
-    if is_symlink {
-        paint(format!("{name}@"), "36", color)
-    } else if is_dir {
-        paint(format!("{name}/"), "1;34", color)
-    } else {
-        let extension = path
-            .extension()
-            .and_then(|value| value.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        if [
-            "rs", "toml", "py", "js", "ts", "go", "c", "h", "json", "yaml", "yml", "md",
-        ]
-        .contains(&extension.as_str())
-        {
-            paint(name, "36", color)
-        } else {
-            name.into_owned()
-        }
+/// Escape user-controlled labels before passing them to Rich's markup parser.
+fn tree_label(value: &str, style: Option<&str>) -> String {
+    let escaped = value.replace('[', "[[");
+    match style {
+        Some(style) => format!("[{style}]{escaped}[/]"),
+        None => escaped,
     }
 }
 
@@ -100,11 +82,10 @@ fn read_entries(directory: &Path, args: &Args) -> io::Result<Vec<TreeEntry>> {
 }
 
 fn walk(
+    parent: &mut Tree,
     directory: &Path,
-    prefix: &str,
     depth: usize,
     args: &Args,
-    color: bool,
     visited: &mut HashSet<PathBuf>,
     counts: &mut Counts,
 ) -> io::Result<()> {
@@ -115,11 +96,7 @@ fn walk(
     let mut entries = read_entries(directory, args)?;
     entries.sort_by_key(|entry| (!entry.is_dir, entry.entry.file_name()));
 
-    let total = entries.len();
-    for (index, item) in entries.into_iter().enumerate() {
-        let is_last = index + 1 == total;
-        let branch = if is_last { "└── " } else { "├── " };
-
+    for item in entries {
         if item.is_dir {
             counts.directories += 1;
         } else {
@@ -127,33 +104,47 @@ fn walk(
         }
 
         let path = item.entry.path();
-        let mut label = display_name(&path, item.is_dir, item.is_symlink, color);
+        let mut label = item.entry.file_name().to_string_lossy().into_owned();
         if item.is_symlink {
+            label.push('@');
             let target = fs::read_link(&path)?;
             label.push_str(&format!(" -> {}", target.display()));
+        } else if item.is_dir {
+            label.push('/');
         }
-        println!("{prefix}{branch}{label}");
 
-        if item.is_dir && (!item.is_symlink || args.follow_links) {
-            let canonical = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
-            if visited.insert(canonical) {
-                let next_prefix = if is_last {
-                    format!("{prefix}    ")
-                } else {
-                    format!("{prefix}│   ")
-                };
-                walk(
-                    &path,
-                    &next_prefix,
-                    depth + 1,
-                    args,
-                    color,
-                    visited,
-                    counts,
-                )?;
+        let style = if item.is_symlink {
+            Some("cyan")
+        } else if item.is_dir {
+            Some("bold blue")
+        } else {
+            let extension = path
+                .extension()
+                .and_then(|value| value.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            if [
+                "rs", "toml", "py", "js", "ts", "go", "c", "h", "json", "yaml", "yml", "md",
+            ]
+            .contains(&extension.as_str())
+            {
+                Some("cyan")
+            } else {
+                None
+            }
+        };
+
+        {
+            let child = parent.add(tree_label(&label, style));
+            if item.is_dir && (!item.is_symlink || args.follow_links) {
+                let canonical = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+                if visited.insert(canonical) {
+                    walk(child, &path, depth + 1, args, visited, counts)?;
+                }
             }
         }
     }
+
     Ok(())
 }
 
@@ -165,21 +156,23 @@ fn run(args: Args) -> io::Result<Counts> {
         ));
     }
 
-    let color = colors_enabled(args.no_color);
-    println!("{}", paint(args.path.display().to_string(), "1", color));
+    let console: Console = new_console(args.no_color);
+    let root = args.path.display().to_string();
+    let mut tree = Tree::new(tree_label(&root, Some("bold"))).guide_style("dim");
 
     let mut counts = Counts::default();
     let mut visited = HashSet::new();
     visited.insert(fs::canonicalize(&args.path).unwrap_or_else(|_| args.path.clone()));
     walk(
+        &mut tree,
         &args.path,
-        "",
         0,
         &args,
-        color,
         &mut visited,
         &mut counts,
     )?;
+
+    console.print(&tree);
 
     if !args.no_summary {
         println!(
