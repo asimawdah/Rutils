@@ -92,7 +92,7 @@ ccat [OPTIONS] [FILES]...
 -V, --version          Print version
 ```
 
-With no file arguments, `ccat` reads standard input. Use `-` to read stdin among multiple files. Binary files containing NUL bytes bypass text decoding and are copied unchanged. `--raw` produces cat-compatible output without headings or formatting. Syntax highlighting is provided by Syntect.
+With no file arguments, `ccat` reads standard input. Use `-` to read stdin among multiple files. Binary files containing NUL bytes or invalid UTF-8 bypass text decoding and are copied unchanged. Raw and non-highlighted output is streamed to avoid buffering large files. `--raw` produces cat-compatible output without headings or formatting. Syntax highlighting is provided by Syntect.
 
 ### ttree
 
