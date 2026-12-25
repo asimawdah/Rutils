@@ -17,7 +17,7 @@ highlighting in `ccat`.
 
 | Command | Description |
 | --- | --- |
-| `lls` | Colorized directory listing, sorting, and long format |
+| `lls` | Colorized directory listing, sorting, long format, and Rich tables |
 | `ccat` | Syntax-highlighted file output, line numbers, and stdin |
 | `ttree` | Directory tree with depth limits and hidden-file support |
 | `rutils` | Suite information and command discovery |
@@ -49,6 +49,7 @@ lls
 lls -la --human-readable
 lls -S ~/Downloads
 lls --sort extension ~/projects
+lls --table ~/projects
 
 ccat src/bin/lls.rs
 ccat -n Cargo.toml
@@ -77,12 +78,13 @@ lls [OPTIONS] [PATH]
 -S, --size-sort        Sort by size, largest first
 -t, --time-sort        Sort by modification time, newest first
     --no-dirs-first    Disable directory grouping
+    --table            Render entries as a Rich table
     --no-color         Disable ANSI colors
 -h, --help             Print help
 -V, --version          Print version
 ```
 
-Directories are grouped before files by default. Symbolic links are marked with `@`; valid links are grouped by their target type. Colors are enabled only for interactive terminals and are disabled when `NO_COLOR` is set.
+Directories are grouped before files by default. Symbolic links are marked with `@`; valid links are grouped by their target type. Use `--table` for a Rich-rendered table with entry type and human-readable size. Colors are enabled only for interactive terminals and are disabled when `NO_COLOR` is set.
 
 ### ccat
 
