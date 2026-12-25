@@ -19,7 +19,7 @@ enum SortBy {
 #[derive(Parser)]
 #[command(version, about = "A colorful, human-friendly directory listing tool")]
 struct Args {
-    /// Include hidden entries
+    /// Include hidden entries (names beginning with a dot)
     #[arg(short, long)]
     all: bool,
     /// Use long listing format
@@ -31,16 +31,16 @@ struct Args {
     /// Sort entries by name, size, time, or extension
     #[arg(long, value_enum, default_value_t = SortBy::Name)]
     sort: SortBy,
-    /// Sort by size, largest first (alias for --sort size)
+    /// Sort by size, largest first
     #[arg(short = 'S', long, conflicts_with_all = ["time_sort", "sort"])]
     size_sort: bool,
-    /// Sort by modification time, newest first (alias for --sort time)
+    /// Sort by modification time, newest first
     #[arg(short = 't', long, conflicts_with_all = ["size_sort", "sort"])]
     time_sort: bool,
-    /// Keep directories grouped before files (enabled by default)
+    /// Disable grouping directories before files
     #[arg(long = "no-dirs-first", action = clap::ArgAction::SetFalse, default_value_t = true)]
     dirs_first: bool,
-    /// Do not use terminal colors
+    /// Disable ANSI colors
     #[arg(long)]
     no_color: bool,
     /// Directory to list
@@ -48,44 +48,90 @@ struct Args {
     path: PathBuf,
 }
 
-fn name_for(path: &Path, is_dir: bool, executable: bool, color: bool) -> String {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    if is_dir {
+struct ListingEntry {
+    entry: fs::DirEntry,
+    metadata: fs::Metadata,
+    is_dir: bool,
+    is_symlink: bool,
+}
+
+fn modified(metadata: &fs::Metadata) -> SystemTime {
+    metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH)
+}
+
+fn display_name(entry: &ListingEntry, color: bool) -> String {
+    let name = entry.entry.file_name().to_string_lossy().into_owned();
+    if entry.is_symlink {
+        paint(format!("{name}@"), "36", color)
+    } else if entry.is_dir {
         paint(format!("{name}/"), "1;34", color)
-    } else if executable {
-        paint(name, "1;32", color)
     } else {
-        let extension = path.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
+        #[cfg(unix)]
+        let executable = {
+            use std::os::unix::fs::PermissionsExt;
+            entry.metadata.permissions().mode() & 0o111 != 0
+        };
+        #[cfg(not(unix))]
+        let executable = false;
+
+        if executable {
+            return paint(name, "1;32", color);
+        }
+
+        let extension = Path::new(&name)
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+
         if ["zip", "gz", "tar", "xz", "7z", "bz2"].contains(&extension.as_str()) {
             paint(name, "31", color)
         } else if ["png", "jpg", "jpeg", "gif", "svg", "webp"].contains(&extension.as_str()) {
             paint(name, "35", color)
         } else {
-            name.into_owned()
+            name
         }
     }
 }
 
-fn modified(meta: &fs::Metadata) -> SystemTime {
-    meta.modified().unwrap_or(SystemTime::UNIX_EPOCH)
+fn collect_entries(args: &Args) -> io::Result<Vec<ListingEntry>> {
+    fs::read_dir(&args.path)?
+        .map(|result| {
+            let entry = result?;
+            let name = entry.file_name();
+            if !args.all && name.to_string_lossy().starts_with('.') {
+                return Ok(None);
+            }
+
+            let file_type = entry.file_type()?;
+            // Follow valid symlinks for sorting and directory grouping. Fall back
+            // to symlink metadata so broken links can still be listed.
+            let metadata = entry
+                .metadata()
+                .or_else(|_| fs::symlink_metadata(entry.path()))?;
+
+            Ok(Some(ListingEntry {
+                entry,
+                is_dir: metadata.is_dir(),
+                is_symlink: file_type.is_symlink(),
+                metadata,
+            }))
+        })
+        .filter_map(|result| match result {
+            Ok(Some(entry)) => Some(Ok(entry)),
+            Ok(None) => None,
+            Err(error) => Some(Err(error)),
+        })
+        .collect()
 }
 
 fn run(args: Args) -> io::Result<()> {
     let color = colors_enabled(args.no_color);
-    let mut entries = fs::read_dir(&args.path)?
-        .filter_map(Result::ok)
-        .filter(|entry| args.all || !entry.file_name().to_string_lossy().starts_with('.'))
-        .collect::<Vec<_>>();
+    let mut entries = collect_entries(&args)?;
 
     entries.sort_by(|left, right| {
-        let left_meta = left.metadata().ok();
-        let right_meta = right.metadata().ok();
-        let left_dir = left_meta.as_ref().is_some_and(|meta| meta.is_dir());
-        let right_dir = right_meta.as_ref().is_some_and(|meta| meta.is_dir());
-
-        // Directories are consistently grouped before files.
-        if args.dirs_first && left_dir != right_dir {
-            return right_dir.cmp(&left_dir);
+        if args.dirs_first && left.is_dir != right.is_dir {
+            return right.is_dir.cmp(&left.is_dir);
         }
 
         let sort_by = if args.size_sort {
@@ -95,52 +141,60 @@ fn run(args: Args) -> io::Result<()> {
         } else {
             args.sort
         };
+
         match sort_by {
-            SortBy::Name => left.file_name().to_string_lossy().to_lowercase()
-                .cmp(&right.file_name().to_string_lossy().to_lowercase()),
-            SortBy::Size => right_meta.as_ref().map(|meta| meta.len()).unwrap_or(0)
-                .cmp(&left_meta.as_ref().map(|meta| meta.len()).unwrap_or(0)),
-            SortBy::Time => {
-                let left_time = left_meta.as_ref().map(modified).unwrap_or(SystemTime::UNIX_EPOCH);
-                let right_time = right_meta.as_ref().map(modified).unwrap_or(SystemTime::UNIX_EPOCH);
-                right_time.cmp(&left_time)
-            }
-            SortBy::Extension => left.path().extension().cmp(&right.path().extension())
-                .then_with(|| left.file_name().cmp(&right.file_name())),
+            SortBy::Name => left
+                .entry
+                .file_name()
+                .to_string_lossy()
+                .to_lowercase()
+                .cmp(&right.entry.file_name().to_string_lossy().to_lowercase()),
+            SortBy::Size => right.metadata.len().cmp(&left.metadata.len()),
+            SortBy::Time => modified(&right.metadata).cmp(&modified(&left.metadata)),
+            SortBy::Extension => left
+                .entry
+                .path()
+                .extension()
+                .cmp(&right.entry.path().extension())
+                .then_with(|| left.entry.file_name().cmp(&right.entry.file_name())),
         }
     });
 
     for entry in entries {
-        let path = entry.path();
-        let metadata = entry.metadata()?;
-        let is_dir = metadata.is_dir();
-        #[cfg(unix)]
-        let executable = {
-            use std::os::unix::fs::PermissionsExt;
-            metadata.permissions().mode() & 0o111 != 0
-        };
-        #[cfg(not(unix))]
-        let executable = false;
-
-        let name = name_for(&path, is_dir, executable, color);
+        let name = display_name(&entry, color);
         if args.long {
             #[cfg(unix)]
             let permissions = {
                 use std::os::unix::fs::PermissionsExt;
-                let mode = metadata.permissions().mode();
+                let mode = entry.metadata.permissions().mode();
                 let mut text = String::with_capacity(10);
-                text.push(if is_dir { 'd' } else { '-' });
-                for (bit, ch) in [(0o400, 'r'), (0o200, 'w'), (0o100, 'x'),
-                                  (0o040, 'r'), (0o020, 'w'), (0o010, 'x'),
-                                  (0o004, 'r'), (0o002, 'w'), (0o001, 'x')] {
-                    text.push(if mode & bit != 0 { ch } else { '-' });
+                text.push(if entry.is_symlink {
+                    'l'
+                } else if entry.is_dir {
+                    'd'
+                } else {
+                    '-'
+                });
+                for bit in [
+                    0o400, 0o200, 0o100, 0o040, 0o020, 0o010, 0o004, 0o002, 0o001,
+                ] {
+                    let mask = if bit & 0o444 != 0 { 'r' } else if bit & 0o222 != 0 { 'w' } else { 'x' };
+                    text.push(if mode & bit != 0 { mask } else { '-' });
                 }
                 text
             };
             #[cfg(not(unix))]
-            let permissions = if metadata.permissions().readonly() { "r--r--r--".to_owned() } else { "rw-rw-rw-".to_owned() };
+            let permissions = if entry.metadata.permissions().readonly() {
+                "r--r--r--".to_owned()
+            } else {
+                "rw-rw-rw-".to_owned()
+            };
 
-            let size = if args.human_readable { human_size(metadata.len()) } else { metadata.len().to_string() };
+            let size = if args.human_readable {
+                human_size(entry.metadata.len())
+            } else {
+                entry.metadata.len().to_string()
+            };
             println!("{permissions} {:>10} {name}", size);
         } else {
             println!("{name}");

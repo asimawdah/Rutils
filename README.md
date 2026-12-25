@@ -46,10 +46,12 @@ lls --sort extension ~/projects
 ccat src/bin/lls.rs
 ccat -n Cargo.toml
 git diff | ccat
+ccat --raw image.png > image-copy.png
 
 ttree .
 ttree --level 2 --all
 ttree --dirs-only ~/projects
+ttree --level 1 --no-summary
 
 rutils --list
 ```
@@ -73,7 +75,7 @@ lls [OPTIONS] [PATH]
 -V, --version          Print version
 ```
 
-Directories are grouped before files. Colors are enabled only for interactive terminals and are disabled when `NO_COLOR` is set.
+Directories are grouped before files by default. Symbolic links are marked with `@`; valid links are grouped by their target type. Colors are enabled only for interactive terminals and are disabled when `NO_COLOR` is set.
 
 ### ccat
 
@@ -81,6 +83,7 @@ Directories are grouped before files. Colors are enabled only for interactive te
 ccat [OPTIONS] [FILES]...
 
 -n, --line-numbers     Show line numbers
+-H, --show-filename    Print a heading before each input
     --theme <THEME>    Select a bundled Syntect theme
     --language <NAME>  Force a syntax by name or extension
     --no-color         Disable ANSI colors
@@ -89,7 +92,7 @@ ccat [OPTIONS] [FILES]...
 -V, --version          Print version
 ```
 
-With no file arguments, `ccat` reads standard input. Use `-` to read stdin among multiple files. Syntax highlighting is provided by Syntect.
+With no file arguments, `ccat` reads standard input. Use `-` to read stdin among multiple files. Binary files containing NUL bytes bypass text decoding and are copied unchanged. `--raw` produces cat-compatible output without headings or formatting. Syntax highlighting is provided by Syntect.
 
 ### ttree
 
@@ -101,9 +104,12 @@ ttree [OPTIONS] [PATH]
 -d, --dirs-only       Show directories only
 -f, --follow-links    Follow directory symlinks (cycle-safe)
     --no-color        Disable ANSI colors
+    --no-summary      Hide the final entry counts
 -h, --help            Print help
 -V, --version         Print version
 ```
+
+Symbolic links are shown with `@`. Directory symlinks are traversed only when `--follow-links` is supplied. Repeated canonical paths are not traversed again, preventing symlink cycles.
 
 ## Design principles
 
@@ -116,7 +122,7 @@ ttree [OPTIONS] [PATH]
 
 ## Development
 
-Requirements: stable Rust and Cargo.
+Requirements: Rust 1.74 or newer and Cargo.
 
 ```bash
 cargo fmt --all -- --check
