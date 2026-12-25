@@ -1,8 +1,8 @@
 use clap::Parser;
 use rutils::{colors_enabled, paint};
 use std::{
-    fs,
-    io::{self, Read, Write},
+    fs::{self, File},
+    io::{self, BufRead, BufReader, Read, Write},
     process::ExitCode,
 };
 use syntect::{
@@ -37,17 +37,41 @@ struct Args {
     raw: bool,
 }
 
-fn read_bytes(name: &str) -> io::Result<Vec<u8>> {
+fn open_input(name: &str) -> io::Result<Box<dyn Read>> {
     if name == "-" {
-        let mut bytes = Vec::new();
-        io::stdin().read_to_end(&mut bytes)?;
-        Ok(bytes)
+        Ok(Box::new(io::stdin()))
     } else {
-        fs::read(name)
+        Ok(Box::new(File::open(name)?))
     }
 }
 
-fn render(
+fn copy_input(input: &mut dyn Read) -> io::Result<()> {
+    let stdout = io::stdout();
+    let mut output = stdout.lock();
+    io::copy(input, &mut output)?;
+    output.flush()
+}
+
+fn number_lines(input: &mut dyn Read) -> io::Result<()> {
+    let mut reader = BufReader::new(input);
+    let stdout = io::stdout();
+    let mut output = stdout.lock();
+    let mut line = Vec::new();
+    let mut line_number = 1usize;
+
+    loop {
+        line.clear();
+        if reader.read_until(b'\n', &mut line)? == 0 {
+            break;
+        }
+        write!(output, "{line_number:>4} | ")?;
+        output.write_all(&line)?;
+        line_number += 1;
+    }
+    output.flush()
+}
+
+fn render_colored(
     name: &str,
     bytes: &[u8],
     args: &Args,
@@ -57,24 +81,15 @@ fn render(
     let stdout = io::stdout();
     let mut output = stdout.lock();
 
-    // Never pass binary data through UTF-8 conversion or syntax highlighting.
-    if args.raw || bytes.contains(&0) || (!colors_enabled(args.no_color) && !args.line_numbers) {
-        output.write_all(bytes).map_err(|error| error.to_string())?;
-        return Ok(());
-    }
-
-    if !colors_enabled(args.no_color) {
-        for (index, line) in bytes
-            .split_inclusive(|byte| *byte == b'\n')
-            .enumerate()
-        {
-            write!(output, "{:>4} | ", index + 1).map_err(|error| error.to_string())?;
-            output.write_all(line).map_err(|error| error.to_string())?;
+    // Preserve binary and non-UTF-8 files instead of corrupting them via decoding.
+    let source = match std::str::from_utf8(bytes) {
+        Ok(source) if !bytes.contains(&0) => source,
+        _ => {
+            output.write_all(bytes).map_err(|error| error.to_string())?;
+            return output.flush().map_err(|error| error.to_string());
         }
-        return output.flush().map_err(|error| error.to_string());
-    }
+    };
 
-    let source = String::from_utf8_lossy(bytes);
     let syntax = if let Some(language) = &args.language {
         syntaxes
             .find_syntax_by_name(language)
@@ -96,7 +111,7 @@ fn render(
     })?;
     let mut highlighter = HighlightLines::new(syntax, theme);
 
-    for (index, line) in LinesWithEndings::from(source.as_ref()).enumerate() {
+    for (index, line) in LinesWithEndings::from(source).enumerate() {
         let regions = highlighter
             .highlight_line(line, syntaxes)
             .map_err(|error| error.to_string())?;
@@ -114,6 +129,28 @@ fn render(
     output.flush().map_err(|error| error.to_string())
 }
 
+fn process_file(
+    name: &str,
+    args: &Args,
+    color: bool,
+    syntaxes: &SyntaxSet,
+    themes: &ThemeSet,
+) -> io::Result<()> {
+    let mut input = open_input(name)?;
+
+    if args.raw || (!color && !args.line_numbers) {
+        return copy_input(&mut input);
+    }
+
+    if !color {
+        return number_lines(&mut input);
+    }
+
+    let mut bytes = Vec::new();
+    input.read_to_end(&mut bytes)?;
+    render_colored(name, &bytes, args, syntaxes, themes).map_err(io::Error::other)
+}
+
 fn main() -> ExitCode {
     let args = Args::parse();
     let files = if args.files.is_empty() {
@@ -121,9 +158,9 @@ fn main() -> ExitCode {
     } else {
         args.files.clone()
     };
+    let color = colors_enabled(args.no_color);
     let syntaxes = SyntaxSet::load_defaults_newlines();
     let themes = ThemeSet::load_defaults();
-    let color = colors_enabled(args.no_color);
     let mut failed = false;
 
     for name in &files {
@@ -131,15 +168,7 @@ fn main() -> ExitCode {
             println!("{}", paint(format!("── {name} ──"), "2", color));
         }
 
-        let bytes = match read_bytes(name) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                eprintln!("ccat: {name}: {error}");
-                failed = true;
-                continue;
-            }
-        };
-        if let Err(error) = render(name, &bytes, &args, &syntaxes, &themes) {
+        if let Err(error) = process_file(name, &args, color, &syntaxes, &themes) {
             eprintln!("ccat: {name}: {error}");
             failed = true;
         }
