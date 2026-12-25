@@ -40,7 +40,8 @@ Cargo installs all four executables into `~/.cargo/bin`. Make sure this director
 ```bash
 lls
 lls -la --human-readable
-lls --sort size ~/Downloads
+lls -S ~/Downloads
+lls --sort extension ~/projects
 
 ccat src/bin/lls.rs
 ccat -n Cargo.toml
@@ -64,6 +65,9 @@ lls [OPTIONS] [PATH]
 -l, --long             Show permissions and file sizes
     --human-readable   Format sizes using binary units
     --sort <MODE>      Sort by name, size, time, or extension
+-S, --size-sort        Sort by size, largest first
+-t, --time-sort        Sort by modification time, newest first
+    --no-dirs-first    Disable directory grouping
     --no-color         Disable ANSI colors
 -h, --help             Print help
 -V, --version          Print version
