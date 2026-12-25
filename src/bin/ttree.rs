@@ -124,7 +124,7 @@ fn walk(
 
         let mut label = display_name(&entry.path(), is_directory, is_symlink, color);
         if is_symlink {
-            let target = fs::read_link(entry.path()).unwrap_or_default();
+            let target = fs::read_link(entry.path())?;
             label.push_str(&format!(" -> {}", target.display()));
         }
         println!("{prefix}{branch}{label}");
