@@ -75,13 +75,10 @@ fn display_name(path: &Path, is_dir: bool, is_symlink: bool, color: bool) -> Str
 }
 
 fn read_entries(directory: &Path, args: &Args) -> io::Result<Vec<TreeEntry>> {
-    let entries = fs::read_dir(directory)?.collect::<io::Result<Vec<_>>>()?;
-
-    entries
+    let raw_entries = fs::read_dir(directory)?.collect::<io::Result<Vec<_>>>()?;
+    let mut entries = raw_entries
         .into_iter()
-        .filter(|entry| {
-            args.all || !entry.file_name().to_string_lossy().starts_with('.')
-        })
+        .filter(|entry| args.all || !entry.file_name().to_string_lossy().starts_with('.'))
         .map(|entry| {
             let file_type = entry.file_type()?;
             let is_symlink = file_type.is_symlink();
@@ -94,12 +91,12 @@ fn read_entries(directory: &Path, args: &Args) -> io::Result<Vec<TreeEntry>> {
                 is_symlink,
             })
         })
-        .filter_map(|result: io::Result<TreeEntry>| match result {
-            Ok(entry) if !args.dirs_only || entry.is_dir => Some(Ok(entry)),
-            Ok(_) => None,
-            Err(error) => Some(Err(error)),
-        })
-        .collect()
+        .collect::<io::Result<Vec<_>>>()?;
+
+    if args.dirs_only {
+        entries.retain(|entry| entry.is_dir);
+    }
+    Ok(entries)
 }
 
 fn walk(
