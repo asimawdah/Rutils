@@ -210,3 +210,22 @@ fn rutils_list_renders_all_commands() {
     assert!(stdout.contains("ttree"));
     assert!(stdout.contains("Colorized directory listing"));
 }
+
+
+#[test]
+fn lls_table_mode_renders_rich_columns_and_entries() {
+    let dir = tempdir().unwrap();
+    fs::create_dir(dir.path().join("documents")).unwrap();
+    fs::write(dir.path().join("notes.txt"), "hello").unwrap();
+
+    let output = run("lls", &["--no-color", "--table", dir.path().to_str().unwrap()]);
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("Name"));
+    assert!(stdout.contains("Type"));
+    assert!(stdout.contains("Size"));
+    assert!(stdout.contains("documents"));
+    assert!(stdout.contains("Directory"));
+    assert!(stdout.contains("notes.txt"));
+    assert!(stdout.contains("File"));
+}
