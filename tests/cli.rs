@@ -10,6 +10,7 @@ fn run(binary: &str, args: &[&str]) -> Output {
         "lls" => env!("CARGO_BIN_EXE_lls"),
         "ccat" => env!("CARGO_BIN_EXE_ccat"),
         "ttree" => env!("CARGO_BIN_EXE_ttree"),
+        "rutils" => env!("CARGO_BIN_EXE_rutils"),
         _ => panic!("unknown test binary"),
     };
     Command::new(path).args(args).output().expect("run command")
@@ -167,4 +168,15 @@ fn ccat_reads_standard_input_when_no_files_are_given() {
     let output = child.wait_with_output().unwrap();
     assert!(output.status.success());
     assert_eq!(output.stdout.as_slice(), b"stdin content");
+}
+
+#[test]
+fn every_binary_exposes_help_and_version() {
+    for binary in ["rutils", "lls", "ccat", "ttree"] {
+        let help = run(binary, &["--help"]);
+        assert!(help.status.success(), "{binary} --help failed");
+
+        let version = run(binary, &["--version"]);
+        assert!(version.status.success(), "{binary} --version failed");
+    }
 }
