@@ -107,8 +107,7 @@ fn collect_entries(args: &Args) -> io::Result<Vec<ListingEntry>> {
         let file_type = entry.file_type()?;
         // Follow valid symlinks for sorting and directory grouping. Fall back
         // to symlink metadata so broken links can still be listed.
-        let metadata = entry
-            .metadata()
+        let metadata = fs::metadata(entry.path())
             .or_else(|_| fs::symlink_metadata(entry.path()))?;
 
         entries.push(ListingEntry {
