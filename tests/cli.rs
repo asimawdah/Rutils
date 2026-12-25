@@ -42,7 +42,7 @@ fn ccat_raw_preserves_arbitrary_bytes() {
 
     let output = run("ccat", &["--raw", file.to_str().unwrap()]);
     assert!(output.status.success());
-    assert_eq!(output.stdout, expected);
+    assert_eq!(output.stdout.as_slice(), expected.as_slice());
 }
 
 #[test]
