@@ -31,6 +31,15 @@ struct Args {
     /// Sort entries by name, size, time, or extension
     #[arg(long, value_enum, default_value_t = SortBy::Name)]
     sort: SortBy,
+    /// Sort by size, largest first (alias for --sort size)
+    #[arg(short = 'S', long, conflicts_with_all = ["time_sort", "sort"])]
+    size_sort: bool,
+    /// Sort by modification time, newest first (alias for --sort time)
+    #[arg(short = 't', long, conflicts_with_all = ["size_sort", "sort"])]
+    time_sort: bool,
+    /// Keep directories grouped before files (enabled by default)
+    #[arg(long = "no-dirs-first", action = clap::ArgAction::SetFalse, default_value_t = true)]
+    dirs_first: bool,
     /// Do not use terminal colors
     #[arg(long)]
     no_color: bool,
@@ -75,11 +84,18 @@ fn run(args: Args) -> io::Result<()> {
         let right_dir = right_meta.as_ref().is_some_and(|meta| meta.is_dir());
 
         // Directories are consistently grouped before files.
-        if left_dir != right_dir {
+        if args.dirs_first && left_dir != right_dir {
             return right_dir.cmp(&left_dir);
         }
 
-        match args.sort {
+        let sort_by = if args.size_sort {
+            SortBy::Size
+        } else if args.time_sort {
+            SortBy::Time
+        } else {
+            args.sort
+        };
+        match sort_by {
             SortBy::Name => left.file_name().to_string_lossy().to_lowercase()
                 .cmp(&right.file_name().to_string_lossy().to_lowercase()),
             SortBy::Size => right_meta.as_ref().map(|meta| meta.len()).unwrap_or(0)
