@@ -92,16 +92,20 @@ fn ttree_directories_only_excludes_files() {
 fn ccat_numbered_output_preserves_non_utf8_bytes() {
     let dir = tempdir().unwrap();
     let file = dir.path().join("bytes.txt");
-    fs::write(&file, [0xff, b'\\n', 0xfe]).unwrap();
+    fs::write(&file, [0xff, 10, 0xfe]).unwrap();
 
     let output = run(
         "ccat",
         &["--no-color", "--line-numbers", file.to_str().unwrap()],
     );
     assert!(output.status.success());
-    assert_eq!(output.stdout, b"   1 | \\xff\\n   2 | \\xfe");
-}
 
+    let mut expected = b"   1 | ".to_vec();
+    expected.extend([0xff, 10]);
+    expected.extend_from_slice(b"   2 | ");
+    expected.push(0xfe);
+    assert_eq!(output.stdout, expected);
+}
 #[cfg(unix)]
 #[test]
 fn ttree_follow_links_does_not_recurse_into_symlink_cycles() {
