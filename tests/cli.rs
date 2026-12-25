@@ -87,3 +87,35 @@ fn ttree_directories_only_excludes_files() {
     assert!(stdout.contains("folder/"));
     assert!(!stdout.contains("file.txt"));
 }
+
+#[test]
+fn ccat_numbered_output_preserves_non_utf8_bytes() {
+    let dir = tempdir().unwrap();
+    let file = dir.path().join("bytes.txt");
+    fs::write(&file, [0xff, b'\\n', 0xfe]).unwrap();
+
+    let output = run(
+        "ccat",
+        &["--no-color", "--line-numbers", file.to_str().unwrap()],
+    );
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"   1 | \\xff\\n   2 | \\xfe");
+}
+
+#[cfg(unix)]
+#[test]
+fn ttree_follow_links_does_not_recurse_into_symlink_cycles() {
+    use std::os::unix::fs::symlink;
+
+    let dir = tempdir().unwrap();
+    symlink(dir.path(), dir.path().join("back-to-root")).unwrap();
+
+    let output = run(
+        "ttree",
+        &["--no-color", "--follow-links", dir.path().to_str().unwrap()],
+    );
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("back-to-root@ ->"));
+    assert_eq!(stdout.matches("back-to-root").count(), 1);
+}
