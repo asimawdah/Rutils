@@ -1,9 +1,9 @@
 use clap::{Parser, ValueEnum};
 use rutils::{colors_enabled, human_size, paint};
 use std::{
+    ffi::OsString,
     fs,
     io,
-    ffi::OsString,
     path::{Path, PathBuf},
     process::ExitCode,
     time::SystemTime,
@@ -44,7 +44,7 @@ struct Args {
     /// Disable ANSI colors
     #[arg(long)]
     no_color: bool,
-    /// Directory to list
+    /// File or directory to list
     #[arg(default_value = ".")]
     path: PathBuf,
 }
