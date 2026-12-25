@@ -30,8 +30,8 @@ struct Args {
     #[arg(long)]
     human_readable: bool,
     /// Sort entries by name, size, time, or extension
-    #[arg(long, value_enum, default_value_t = SortBy::Name)]
-    sort: SortBy,
+    #[arg(long, value_enum)]
+    sort: Option<SortBy>,
     /// Sort by size, largest first
     #[arg(short = 'S', long, conflicts_with_all = ["time_sort", "sort"])]
     size_sort: bool,
@@ -155,7 +155,7 @@ fn run(args: Args) -> io::Result<()> {
         } else if args.time_sort {
             SortBy::Time
         } else {
-            args.sort
+            args.sort.unwrap_or(SortBy::Name)
         };
 
         match sort_by {
