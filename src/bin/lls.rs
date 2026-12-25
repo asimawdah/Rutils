@@ -1,5 +1,5 @@
 use clap::{Parser, ValueEnum};
-use rich::Console;
+use rich::{Console, Table};
 use rutils::{human_size, new_console, paint};
 use std::{
     ffi::OsString,
@@ -42,6 +42,9 @@ struct Args {
     /// Disable grouping directories before files
     #[arg(long = "no-dirs-first", action = clap::ArgAction::SetFalse, default_value_t = true)]
     dirs_first: bool,
+    /// Render entries as a Rich table
+    #[arg(long, conflicts_with = "long")]
+    table: bool,
     /// Disable ANSI colors
     #[arg(long)]
     no_color: bool,
@@ -174,6 +177,29 @@ fn run(args: Args) -> io::Result<()> {
                 .then_with(|| left.name.cmp(&right.name)),
         }
     });
+
+    if args.table {
+        let mut table = Table::new().title("Directory listing");
+        table.add_column("Name");
+        table.add_column("Type");
+        table.add_column("Size");
+
+        for entry in &entries {
+            let name = entry.name.to_string_lossy().into_owned();
+            let kind = if entry.is_symlink {
+                "Symlink"
+            } else if entry.is_dir {
+                "Directory"
+            } else {
+                "File"
+            };
+            let size = human_size(entry.metadata.len());
+            table.add_row(&[&name, kind, &size]);
+        }
+
+        console.print(&table);
+        return Ok(());
+    }
 
     for entry in entries {
         let name = display_name(&entry, &console);
