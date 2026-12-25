@@ -2,7 +2,7 @@ use clap::Parser;
 use rutils::{colors_enabled, paint};
 use std::{
     collections::HashSet,
-    fs,
+    fs::{self, DirEntry},
     io,
     path::{Path, PathBuf},
     process::ExitCode,
@@ -40,11 +40,18 @@ struct Counts {
     files: usize,
 }
 
+struct TreeEntry {
+    entry: DirEntry,
+    is_dir: bool,
+    is_symlink: bool,
+}
+
 fn display_name(path: &Path, is_dir: bool, is_symlink: bool, color: bool) -> String {
     let name = path
         .file_name()
         .unwrap_or(path.as_os_str())
         .to_string_lossy();
+
     if is_symlink {
         paint(format!("{name}@"), "36", color)
     } else if is_dir {
@@ -67,6 +74,34 @@ fn display_name(path: &Path, is_dir: bool, is_symlink: bool, color: bool) -> Str
     }
 }
 
+fn read_entries(directory: &Path, args: &Args) -> io::Result<Vec<TreeEntry>> {
+    let entries = fs::read_dir(directory)?.collect::<io::Result<Vec<_>>>()?;
+
+    entries
+        .into_iter()
+        .filter(|entry| {
+            args.all || !entry.file_name().to_string_lossy().starts_with('.')
+        })
+        .map(|entry| {
+            let file_type = entry.file_type()?;
+            let is_symlink = file_type.is_symlink();
+            let is_dir = file_type.is_dir()
+                || (args.follow_links && is_symlink && entry.path().is_dir());
+
+            Ok(TreeEntry {
+                entry,
+                is_dir,
+                is_symlink,
+            })
+        })
+        .filter_map(|result: io::Result<TreeEntry>| match result {
+            Ok(entry) if !args.dirs_only || entry.is_dir => Some(Ok(entry)),
+            Ok(_) => None,
+            Err(error) => Some(Err(error)),
+        })
+        .collect()
+}
+
 fn walk(
     directory: &Path,
     prefix: &str,
@@ -80,57 +115,30 @@ fn walk(
         return Ok(());
     }
 
-    let mut entries = fs::read_dir(directory)?
-        .collect::<io::Result<Vec<_>>>()?
-        .into_iter()
-        .filter(|entry| {
-            args.all || !entry.file_name().to_string_lossy().starts_with('.')
-        })
-        .collect::<Vec<_>>();
-
-    entries.sort_by_key(|entry| {
-        let kind = entry.file_type().ok();
-        let is_directory = kind.as_ref().is_some_and(|kind| kind.is_dir())
-            || (args.follow_links
-                && kind.as_ref().is_some_and(|kind| kind.is_symlink())
-                && entry.path().is_dir());
-        (!is_directory, entry.file_name())
-    });
-
-    if args.dirs_only {
-        entries.retain(|entry| {
-            let kind = entry.file_type().ok();
-            kind.as_ref().is_some_and(|kind| kind.is_dir())
-                || (args.follow_links
-                    && kind.as_ref().is_some_and(|kind| kind.is_symlink())
-                    && entry.path().is_dir())
-        });
-    }
+    let mut entries = read_entries(directory, args)?;
+    entries.sort_by_key(|entry| (!entry.is_dir, entry.entry.file_name()));
 
     let total = entries.len();
-    for (index, entry) in entries.into_iter().enumerate() {
+    for (index, item) in entries.into_iter().enumerate() {
         let is_last = index + 1 == total;
         let branch = if is_last { "└── " } else { "├── " };
-        let kind = entry.file_type()?;
-        let is_symlink = kind.is_symlink();
-        let is_directory = kind.is_dir()
-            || (is_symlink && args.follow_links && entry.path().is_dir());
 
-        if is_directory {
+        if item.is_dir {
             counts.directories += 1;
         } else {
             counts.files += 1;
         }
 
-        let mut label = display_name(&entry.path(), is_directory, is_symlink, color);
-        if is_symlink {
-            let target = fs::read_link(entry.path())?;
+        let path = item.entry.path();
+        let mut label = display_name(&path, item.is_dir, item.is_symlink, color);
+        if item.is_symlink {
+            let target = fs::read_link(&path)?;
             label.push_str(&format!(" -> {}", target.display()));
         }
         println!("{prefix}{branch}{label}");
 
-        if is_directory && (!is_symlink || args.follow_links) {
-            let canonical = fs::canonicalize(entry.path()).unwrap_or_else(|_| entry.path());
+        if item.is_dir && (!item.is_symlink || args.follow_links) {
+            let canonical = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
             if visited.insert(canonical) {
                 let next_prefix = if is_last {
                     format!("{prefix}    ")
@@ -138,7 +146,7 @@ fn walk(
                     format!("{prefix}│   ")
                 };
                 walk(
-                    &entry.path(),
+                    &path,
                     &next_prefix,
                     depth + 1,
                     args,
@@ -159,9 +167,9 @@ fn run(args: Args) -> io::Result<Counts> {
             format!("'{}' is not a directory", args.path.display()),
         ));
     }
+
     let color = colors_enabled(args.no_color);
-    let root = args.path.display().to_string();
-    println!("{}", paint(root, "1", color));
+    println!("{}", paint(args.path.display().to_string(), "1", color));
 
     let mut counts = Counts::default();
     let mut visited = HashSet::new();
@@ -175,6 +183,7 @@ fn run(args: Args) -> io::Result<Counts> {
         &mut visited,
         &mut counts,
     )?;
+
     if !args.no_summary {
         println!(
             "\n{} directories, {} files",
