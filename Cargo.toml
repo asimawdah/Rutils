@@ -1,0 +1,29 @@
+[package]
+name = "rutils"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+description = "Modern Unix-style command-line utilities written in Rust"
+license = "MIT"
+repository = "https://github.com/asimawdah/Rutils"
+readme = "README.md"
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+syntect = { version = "5.2", default-features = false, features = ["default-fancy"] }
+
+[[bin]]
+name = "rutils"
+path = "src/bin/rutils.rs"
+
+[[bin]]
+name = "lls"
+path = "src/bin/lls.rs"
+
+[[bin]]
+name = "ccat"
+path = "src/bin/ccat.rs"
+
+[[bin]]
+name = "ttree"
+path = "src/bin/ttree.rs"
