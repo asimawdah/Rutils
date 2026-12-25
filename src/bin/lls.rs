@@ -3,6 +3,7 @@ use rutils::{colors_enabled, human_size, paint};
 use std::{
     fs,
     io,
+    ffi::OsString,
     path::{Path, PathBuf},
     process::ExitCode,
     time::SystemTime,
@@ -49,7 +50,8 @@ struct Args {
 }
 
 struct ListingEntry {
-    entry: fs::DirEntry,
+    name: OsString,
+    path: PathBuf,
     metadata: fs::Metadata,
     is_dir: bool,
     is_symlink: bool,
@@ -60,7 +62,7 @@ fn modified(metadata: &fs::Metadata) -> SystemTime {
 }
 
 fn display_name(entry: &ListingEntry, color: bool) -> String {
-    let name = entry.entry.file_name().to_string_lossy().into_owned();
+    let name = entry.name.to_string_lossy().into_owned();
     if entry.is_symlink {
         paint(format!("{name}@"), "36", color)
     } else if entry.is_dir {
@@ -78,7 +80,8 @@ fn display_name(entry: &ListingEntry, color: bool) -> String {
             return paint(name, "1;32", color);
         }
 
-        let extension = Path::new(&name)
+        let extension = entry
+            .path
             .extension()
             .and_then(|value| value.to_str())
             .unwrap_or("")
@@ -95,8 +98,24 @@ fn display_name(entry: &ListingEntry, color: bool) -> String {
 }
 
 fn collect_entries(args: &Args) -> io::Result<Vec<ListingEntry>> {
-    let mut entries = Vec::new();
+    if !args.path.is_dir() {
+        let path = args.path.clone();
+        let file_type = fs::symlink_metadata(&path)?.file_type();
+        let metadata = fs::metadata(&path).or_else(|_| fs::symlink_metadata(&path))?;
+        let name = path
+            .file_name()
+            .unwrap_or(path.as_os_str())
+            .to_os_string();
+        return Ok(vec![ListingEntry {
+            name,
+            path,
+            is_dir: metadata.is_dir(),
+            is_symlink: file_type.is_symlink(),
+            metadata,
+        }]);
+    }
 
+    let mut entries = Vec::new();
     for result in fs::read_dir(&args.path)? {
         let entry = result?;
         let name = entry.file_name();
@@ -104,14 +123,15 @@ fn collect_entries(args: &Args) -> io::Result<Vec<ListingEntry>> {
             continue;
         }
 
+        let path = entry.path();
         let file_type = entry.file_type()?;
         // Follow valid symlinks for sorting and directory grouping. Fall back
         // to symlink metadata so broken links can still be listed.
-        let metadata = fs::metadata(entry.path())
-            .or_else(|_| fs::symlink_metadata(entry.path()))?;
+        let metadata = fs::metadata(&path).or_else(|_| fs::symlink_metadata(&path))?;
 
         entries.push(ListingEntry {
-            entry,
+            name,
+            path,
             is_dir: metadata.is_dir(),
             is_symlink: file_type.is_symlink(),
             metadata,
@@ -140,19 +160,17 @@ fn run(args: Args) -> io::Result<()> {
 
         match sort_by {
             SortBy::Name => left
-                .entry
-                .file_name()
+                .name
                 .to_string_lossy()
                 .to_lowercase()
-                .cmp(&right.entry.file_name().to_string_lossy().to_lowercase()),
+                .cmp(&right.name.to_string_lossy().to_lowercase()),
             SortBy::Size => right.metadata.len().cmp(&left.metadata.len()),
             SortBy::Time => modified(&right.metadata).cmp(&modified(&left.metadata)),
             SortBy::Extension => left
-                .entry
-                .path()
+                .path
                 .extension()
-                .cmp(&right.entry.path().extension())
-                .then_with(|| left.entry.file_name().cmp(&right.entry.file_name())),
+                .cmp(&right.path.extension())
+                .then_with(|| left.name.cmp(&right.name)),
         }
     });
 
